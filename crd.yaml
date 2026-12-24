@@ -1,0 +1,11 @@
+apiVersion: compute.cloud.com/v1
+kind: Ec2Instance
+metadata:
+  name: ec2-instance-5
+  namespace: test
+spec:
+  instanceType: "t3.micro"
+  amiId: "ami-077b05da33b42e8ba"
+  region: "us-east-1"
+  name: "ec2-instance-test"
+  
