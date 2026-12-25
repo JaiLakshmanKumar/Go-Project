@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"time"
 
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -97,7 +98,24 @@ func (r *Ec2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	ec2Instance.Status.PrivateIP = createdInstanceInfo.PrivateIP
 	ec2Instance.Status.PublicDNS = createdInstanceInfo.PublicDNS
 	ec2Instance.Status.PrivateDNS = createdInstanceInfo.PrivateDNS
-	return ctrl.Result{}, nil
+		// The Reconcile function must return a ctrl.Result and an error.
+	// Returning ctrl.Result{} with nil error means the reconciliation was successful
+	// and no requeue is requested. If an error is returned, the controller will
+	// automatically requeue the request for another attempt.
+	// Sends Requeue ( bool ) and RequeueAfter ( time.Duration ).
+	//return ctrl.Result{}, nil
+	err = r.Status().Update(ctx, ec2Instance)
+	if err != nil {
+		l.Error(err, "Failed to update status")
+		// Kubernetes will retry with backoff
+		return ctrl.Result{}, err
+	}
+	l.Info("=== STATUS UPDATED - Reconcile loop will be triggered again ===")
+
+	//fmt.Println("Instance id at the end of the reconcile is", ec2Instance.Status.InstanceID)
+
+	// Kubernetes will not retry - done, wait for next event
+	return ctrl.Result{RequeueAfter: 1 * time.Second}, nil
 }
 
 // SetupWithManager sets up the controller with the Manager.
