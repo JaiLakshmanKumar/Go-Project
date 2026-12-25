@@ -19,10 +19,11 @@ package controller
 import (
 	"context"
 
+	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	computev1 "github.com/JaiLakshmanKumar/ec2operator/api/v1"
 )
@@ -47,19 +48,38 @@ type Ec2InstanceReconciler struct {
 // For more details, check Reconcile and its Result here:
 // - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.25.0/pkg/reconcile
 func (r *Ec2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	_ = logf.FromContext(ctx)
+	l := log.FromContext(ctx)
 
 	// TODO(user): your logic here
-	//ctrl.Request identifies the Kubernetes object from the fly(gets the object from the cluster)
-	ec2Instance := &computev1.Ec2Instance{}
-	r.Get(ctx, req.NamespacedName, ec2Instance)
+	l.Info("=== RECONCILE LOOP STARTED ===", "namespace", req.Namespace, "name", req.Name)
 
-	logf.Log.Info("Reconciling Ec2Instance", "namespace", req.Namespace, "name", req.Name)
-	logf.Log.Info("Ec2Instance Spec", "spec", ec2Instance.Spec)
-	logf.Log.Info("Ec2Instance Status", "status", ec2Instance.Status)
-	logf.Log.Info("Ec2Instance Name", "name", ec2Instance.Spec.Name)
-	logf.Log.Info("Ec2Instance InstanceType", "instanceType", ec2Instance.Spec.InstanceType)
-	logf.Log.Info("Ec2Instance AMIId", "amiId", ec2Instance.Spec.AMIId)
+	// Create a new instance of the Ec2Instance struct to hold the data retrieved from the Kubernetes API.
+	// This struct will be populated with the current state of the Ec2Instance resource specified by the request.
+	ec2Instance := &computev1.Ec2Instance{}
+	// Retrieve the Ec2Instance resource from the Kubernetes API server using the provided request's NamespacedName.
+	if err := r.Get(ctx, req.NamespacedName, ec2Instance); err != nil {
+		if errors.IsNotFound(err) {
+			l.Info("Instance Deleted. No need to reconcile")
+			// Kubernetes will not retry - done, wait for next event
+			return ctrl.Result{}, nil
+		}
+		// Kubernetes will retry with backoff
+		return ctrl.Result{}, err
+	}
+
+
+	l.Info("Creating new instance")
+
+	l.Info("=== ABOUT TO ADD FINALIZER ===")
+	ec2Instance.Finalizers = append(ec2Instance.Finalizers, "ec2instance.compute.cloud.com")
+	if err := r.Update(ctx, ec2Instance); err != nil { // r.Update() WILL trigger the Reconcile function again via Kubernetes watch mechanism
+		l.Error(err, "Failed to add finalizer")
+		// Kubernetes will retry with backoff
+		return ctrl.Result{
+			Requeue: true,
+		}, err
+	}
+	l.Info("=== FINALIZER ADDED - This update will trigger a NEW reconcile loop, but current reconcile continues ===")
 	return ctrl.Result{}, nil
 }
 
