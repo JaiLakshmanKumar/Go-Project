@@ -67,7 +67,6 @@ func (r *Ec2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{}, err
 	}
 
-
 	l.Info("Creating new instance")
 
 	l.Info("=== ABOUT TO ADD FINALIZER ===")
@@ -80,6 +79,24 @@ func (r *Ec2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		}, err
 	}
 	l.Info("=== FINALIZER ADDED - This update will trigger a NEW reconcile loop, but current reconcile continues ===")
+
+	createdInstanceInfo, err := createEc2Instance(ec2Instance)
+	if err != nil {
+		l.Error(err, "Failed to create EC2 instance")
+		// Kubernetes will retry with backoff
+		return ctrl.Result{}, err
+	}
+
+	l.Info("=== ABOUT TO UPDATE STATUS - This will trigger reconcile loop again ===",
+		"instanceID", createdInstanceInfo.InstanceID,
+		"state", createdInstanceInfo.State)
+
+	ec2Instance.Status.InstanceID = createdInstanceInfo.InstanceID
+	ec2Instance.Status.State = createdInstanceInfo.State
+	ec2Instance.Status.PublicIP = createdInstanceInfo.PublicIP
+	ec2Instance.Status.PrivateIP = createdInstanceInfo.PrivateIP
+	ec2Instance.Status.PublicDNS = createdInstanceInfo.PublicDNS
+	ec2Instance.Status.PrivateDNS = createdInstanceInfo.PrivateDNS
 	return ctrl.Result{}, nil
 }
 
